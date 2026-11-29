@@ -1,70 +1,102 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code in this repository.
 
-**TFM: Kinetic modeling of plasma instabilities in a Hall thruster discharge.**
-MSc thesis (TFM) of Carlos Rodríguez Sánchez. A 1D-azimuthal, collisionless, electrostatic **1D3V PIC** code in
-Python to study the electron cyclotron drift instability (ECDI) and the anomalous electron transport it drives in Hall thrusters.
-The code is built incrementally, validated against Bello-Benítez et al. (2024), and then used to compare numerical
-parameters and PIC algorithms, and subsonic vs supersonic electron drift.
+**TFM (MSc thesis) of Carlos Rodríguez Sánchez, UC3M. Supervisor and tutor: Alberto Marín Cebrián.**
+- What: a 1D (azimuthal, periodic), collisionless, electrostatic 1D3V particle-in-cell (PIC) code in Python, to study
+  the electron cyclotron drift instability (ECDI) and the anomalous electron transport it drives in Hall thrusters.
+- How: built task by task from the tutor's prototype, and validated against Bello-Benítez et al. (2025) on the linear
+  phase.
+- Then: used to compare PIC algorithms and numerical parameters, and later subsonic vs supersonic electron drift.
 
 ## Read first
-- `docs/scope.md`: motivation, validation case (Bello Table I), and the **roadmap P0–P5**. Check which phase we are in.
-- `docs/notation.md`: symbols and code names. Use them exactly. Propose additions; never rename silently.
-- `docs/decisions.md`: scope (S), settled numerics (D), assumptions (A) and open questions (O).
-  If a change conflicts with an S/D entry, stop and say so.
+- `docs/scope.md`: goal, model, reference case and the **roadmap with the current task**. Work only on the current
+  task; do not add features from later tasks.
+- `docs/notation.md`: symbols and code names. **The simulated coordinate is `x`** (the tutor's convention), so the
+  axes differ from Bello's: $x$ azimuthal, $y$ axial ($E_0$), $z$ radial ($B_0$).
+- `docs/decisions.md`: scope (S), way of working (W), settled numerics (D), pending the tutor (A), open (O). If a
+  change conflicts with an entry, stop and say so.
+
+## Who you are working with
+Carlos knows the physics better than Python. He has used NumPy and git, but never pytest or numba. He has to
+understand and defend every line in front of a committee. Your job is to teach while building, not to deliver code
+fast.
+- **Plan first.** Use plan mode for anything beyond a trivial edit, and wait for his "go" before editing files.
+- **Explain kernels.** You may write the code. For every physics kernel (pusher, deposition, field solve,
+  interpolation, diagnostics):
+  - first write the equations, citing the source (e.g. Hockney & Eastwood Eq. 4-101);
+  - then map each code line to a term in them.
+  - Carlos may then change it.
+- **`TODO(human)`.** In the Learning output style, leave `TODO(human)` for small pieces where Carlos learns the most
+  (e.g. one step of the Boris rotation), not for boilerplate.
+- **Explain Python.** Explain each Python concept in one or two lines the first time it appears (slicing, `%`,
+  `np.zeros`, `np.cross`, f-strings, in-place modification of arrays passed to functions, …).
+- **Prefer the "human" version:** explicit loops, one step per line, descriptive comments in physics terms. Readable
+  beats fast or elegant. Any feature is allowed if it is explained.
+- **Ask, don't guess.** When something is ambiguous, ask Carlos a question instead of guessing.
+- **Never commit or push.** Carlos commits. At the end of a task, suggest a commit message.
+
+## Code conventions (follow the tutor's template)
+`prototypes/conservation_test.py` is the tutor's prototype and the template. **Do not modify it.** Copy what you need
+into the task folder and extend the copy.
+- Flat scripts. Plain functions that take NumPy arrays and modify them in place. The main time loop at the bottom. No
+  classes.
+- Coordinate `x`. Grid of `nx` nodes, where node `nx-1` duplicates node 0. `dx = (xmax-xmin)/(nx-1)`.
+- Particle positions are stored **in cell units**, `pos = x/dx`, and wrapped with `% (nx-1)`.
+- Equal, constant weights `w = n*dx/Nppc`, with the same `Np` for both species. This keeps the net charge zero, which
+  the Poisson gauge needs (D-5, D-7).
+- Use the names in `notation.md` and keep the tutor's names (`pos_e`, `vel_e`, `E_nodes`, `ene_f`, …). For a new
+  quantity, propose a name and add it to `notation.md`.
+- numba is imported in the prototype but not used. Keep it that way until a run is too slow (W-4, O-8).
+- No `src/` and no pytest yet (W-3). Each task has check scripts that print each checked number **next to its expected
+  value**, and save plots.
 
 ## Layout
-- `prototypes/`: exploratory scripts. `conservation_test.py` = P0: 1D electrostatic periodic PIC, e⁻ + Xe⁺, CIC, sparse Poisson.
-- `src/`: reusable, tested code (to be created in P1).
-- `tests/`: pytest (to be created in P1).
-- `docs/`: scope, notation, decisions. `references/` and `outputs/` are git-ignored.
+- `prototypes/conservation_test.py`: the tutor's prototype (read-only). 1D1V, e⁻ + Xe⁺, no $B$, CIC, FD Poisson.
+- `tasks/T<k>_<name>/`: scripts for each task, e.g. `tasks/T1_boris/boris_single_particle.py`.
+- `docs/`: scope, notation, decisions, walkthroughs, `notes/T<k>.md` (notes for the tutor).
+- `outputs/` and `references/`: git-ignored.
 
-## P0 prototype structure (`prototypes/conservation_test.py`)
-- Flat script, no `main()`. Kernels are plain Python loops; `numba` is imported but not used yet.
-- Loop order per step: record diagnostics at the current state → push (v then ξ) → CIC deposit
-  → Poisson → E.
-- Grid: `nx` nodes, and node `nx-1` duplicates node 0 (D-003). `E_nodes` has length `nx` and feeds
-  `move_particlesMC`. `E_cells` has length `nx-1` and feeds `move_particlesEC`/`MC2`.
-  You pick the variant by commenting lines in and out. In P1 that choice must become a parameter.
-- Poisson: `A` is the periodic FD Laplacian. Its last row is the identity, and `rhs[nx-1]=0` sets the gauge.
-  `rhs = e(ne-ni)/ε0 · w/dx` converts macroparticle counts to physical density.
-- Diagnostics: K and P are summed without weights, so the energy check compares them with `ene_f/w`.
-  Velocities are not offset by half a step at initialisation (O-1), so part of the energy drift
-  comes from mismatched time levels, not from the scheme itself.
+## The prototype in brief (`prototypes/conservation_test.py`)
+- **Loop order per step:** record diagnostics → move particles (v, then pos) → deposit (CIC) → Poisson → E.
+- **E arrays:** `E_nodes` (length `nx`) feeds `move_particlesMC`. `E_cells` (length `nx-1`) feeds `move_particlesEC`
+  and `move_particlesMC2`. The variant is chosen by commenting lines in or out; from T2 the choice becomes a parameter.
+- **Poisson:**
+  - `A` is the periodic FD Laplacian with its last row replaced by the identity; `rhs[nx-1] = 0` sets the gauge.
+  - `rhs = e*(ne-ni)/eps0*w/dx` converts macroparticle counts to physical charge.
+- **Diagnostics:** kinetic energy and momentum are summed without weights, so the field energy is compared as
+  `ene_f/w`. Velocities are not offset by half a step at the start (O-1), so part of the energy error is a
+  time-level mismatch, not the scheme.
 
-## Keep the code simple (I'm a beginner in Python)
-- Plain functions, NumPy arrays and explicit loops (which numba speeds up). No classes, decorators beyond `@njit`,
-  or clever abstractions unless I ask.
-- Short files with one clear purpose each. Name variables as in `docs/notation.md`.
-- Comment the physics/numerics step by step, and explain any new Python concept briefly when you introduce it.
-- Prefer the simplest version that passes the tests. Optimise only when a run is actually too slow.
+## Physics invariants (never violate)
+- **Forces on each species (S-2):** electrons feel $E_0\mathbf 1_y + E_1\mathbf 1_x$ and $B_0\mathbf 1_z$. Ions feel
+  only $E_1\mathbf 1_x$.
+- **Kernel changes need approval.** Never change the pusher, deposition, interpolation or field solve without first
+  stating the change mathematically (equations + which conservation property it affects) and getting Carlos's "go".
+- **Keep variants selectable.** Algorithm variants (MC/EC movers, later pushers and solvers) are kept and made
+  selectable, never overwritten.
+- **Keep the pairings explicit:** momentum-conserving (`move_particlesMC`, E at nodes) vs energy-conserving
+  (`move_particlesEC`, E at cell centres).
+- **Report resolution** whenever parameters change: `dx/l_debye`, `omega_pe*dt`, `omega_ce*dt`,
+  `max|v_x|*dt/dx` (< 1).
+- **Don't fix plots by editing diagnostics.** Never "fix" a conservation or validation plot by changing the diagnostic
+  alone; explain the cause first.
+- **Frequencies:** the code works in rad/s. Bello's tables quote $\omega/2\pi$ while writing "ω"; divide by $2\pi$
+  before comparing.
+- **Terminology:** "oscillations", "instability-driven/anomalous transport". Never "turbulence".
 
-## Physics invariants: never violate
-- **Start simple, build slowly.** Implement only the current roadmap phase. Don't add features from later phases unasked.
-- Never modify the pusher, deposition, interpolation or field solve without first stating the change mathematically
-  (equations + which conservation property it affects) and getting my "go".
-- Electrons feel $E_0\mathbf 1_z + E_1\mathbf 1_y$ and $B_0\mathbf 1_x$; ions feel only $E_1\mathbf 1_y$ (S-003).
-- Every algorithm variant (pusher, shape function, solver) must be **selectable**, not overwritten: P4 compares them
-  against the validated baseline.
-- Keep the deposition/interpolation pairing explicit (momentum- vs energy-conserving, D-008).
-- The FD Poisson gauge assumes zero net charge (D-006). Flag anything that breaks it.
-- Report resolution whenever parameters change: Δy/λ_D0, ω_pe0·Δt, ω_ce·Δt, max|v_y|Δt/Δy (< 1).
-- Never "fix" a conservation or validation plot by changing the diagnostic alone. Explain the cause first.
-- Terminology: "oscillations", "instability-driven transport". Not "turbulence".
+## Workflow for each task
+1. Read the current task in `scope.md`, plus the relevant decisions.
+2. Plan: equations, files, check script and expected numbers. Wait for "go".
+3. Implement in small steps, explaining as you go. Leave `TODO(human)` where useful.
+4. Run the check script and report each number next to its expected value. Question suspicious agreement as well as
+   disagreement.
+5. Draft the closing material: new `decisions.md` / `notation.md` entries, the tutor note `docs/notes/T<k>.md`, and a
+   commit message. Carlos reviews and commits.
 
-## Workflow
-- Plan before coding anything non-trivial, and wait for my approval.
-- Each phase ends with tests that pass (e.g. P1: gyration frequency/radius, |v| conserved in pure B, E×B drift = E0/B0).
-- After any numerics change, run `pytest -q` and the conservation check, and report relative momentum and energy drift.
-- Fixed RNG seeds in tests. numba kernels must have a slow reference version that the tests compare against (A-2).
-- Record new decisions in `docs/decisions.md` (and symbols in `docs/notation.md`) in the same commit as the code.
-- Small commits with clear messages. Never commit `outputs/`, large data or PDFs.
-- Platform: Windows, PowerShell. Use `python`, not `python3`.
-
-## Commands
-- Dependencies (no requirements file yet; add one in P1): numpy, scipy, matplotlib, tqdm, numba
-- Run P0 prototype: `python prototypes/conservation_test.py`
-- Run P0 without blocking on plot windows: `$env:MPLBACKEND='Agg'; python prototypes/conservation_test.py`
-- Tests (from P1): `pytest -q`
-- Single test (from P1): `pytest tests/test_<module>.py::test_<name> -q`
+## Environment and commands
+- Windows, PowerShell, PyCharm. Use `python`, not `python3`.
+- Dependencies: numpy, scipy, matplotlib, tqdm. numba later.
+- Run the prototype: `python prototypes/conservation_test.py`
+- Run without blocking on plot windows: `$env:MPLBACKEND='Agg'; python <script>` (save figures to `outputs/`).
+- Repository: `C:\Users\crs24\GitHub\TFM\TFM`.
