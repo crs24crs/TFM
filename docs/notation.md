@@ -55,6 +55,8 @@ The single source of truth for symbols in the code, the report and the defense. 
 | $\rho_{e0}$ | `rho_e` | $c_{e0}/\omega_{ce}$, electron Larmor radius |
 | $\ell_{e0}$ | `ell_e` | $u_{xe0}/\omega_{ce}$, drift gyroradius |
 | $M_e$ | `Me` | $u_{xe0}/c_{e0}$, electron drift Mach number. Compared with the **electron thermal speed**, not the sound speed. Subsonic: $M_e < 1$; supersonic: $M_e > 1$ |
+| v_ti | `vti` | sqrt(Ti/mi), ion thermal speed |
+| T_pe, T_pi | `T_pe`, `T_pi` | 2*pi/omega_pe, 2*pi/omega_pi: plasma periods |
 
 ## Grid and time (tutor's names)
 | Symbol | Code | Meaning |

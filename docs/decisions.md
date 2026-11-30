@@ -119,6 +119,11 @@ With 1 u they are 0.4% off.
 **D-11 · 2026-11-29 · Repository** at `C:\Users\crs24\GitHub\TFM\TFM`, not in OneDrive. Papers and outputs are not
 committed.
 
+**D-12 · 2026-11-30 · T0 output version.** tasks/T0_prototype/conservation_test_v2.py is the working copy of the tutor's
+prototype (physics unchanged): mover chosen by a variable, np.random.seed(seed), CFL warning with |v|, numba import
+removed, labelled console output and figures in outputs/T0/. Momentum change is normalised by sqrt(Np)*mi*vti*w
+instead of P(0). Closes O-7 (seed).
+
 ## Assumed, pending the tutor (A)
 
 **A-1 · Validation case = Bello Table I, linear phase (S-5).** Alternative: the 1D xenon benchmark of Tavassoli 2023
